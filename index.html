@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Afinador Solfeggio Automático</title>
+    <style>
+        :root {
+            --bg: #06080d;
+            --card-bg: #0f141c;
+            --card-border: #1e2638;
+            --text-primary: #f0f6fc;
+            --text-secondary: #8b949e;
+            --accent-purple: #a371f7;
+            --green: #2ea043;
+            --yellow: #d29922;
+            --red: #f85149;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-primary);
+            display: flex;
+            justify-content: center;
+            padding: 16px;
+            min-height: 100vh;
+        }
+
+        .main-container {
+            width: 100%;
+            max-width: 850px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        header {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 14px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        h1 {
+            font-size: 1.15rem;
+            font-weight: 600;
+        }
+
+        button {
+            padding: 10px 20px;
+            background-color: var(--green);
+            color: #fff;
+            border: none;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button.running {
+            background-color: var(--red);
+        }
+
+        .tuner-grid {
+            display: grid;
+            grid-template-columns: 1.5fr 1fr;
+            gap: 14px;
+        }
+
+        @media (max-width: 640px) {
+            .tuner-grid { grid-template-columns: 1fr; }
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .tuner-display {
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            position: relative;
+        }
+
+        .detected-title {
+            font-size: 1.4rem;
+            font-weight: 700;
+            color: var(--accent-purple);
+            margin-bottom: 4px;
+        }
+
+        .detected-sub {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        .value-f0 {
+            font-size: 3.2rem;
+            font-weight: 800;
+            font-variant-numeric: tabular-nums;
+            line-height: 1;
+        }
+
+        .delta-pill {
+            margin-top: 10px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 20px;
+            background-color: #161b22;
+        }
+
+        /* Medidor de afinación visual */
+        .gauge-bar {
+            width: 100%;
+            height: 8px;
+            background: #21262d;
+            border-radius: 4px;
+            margin: 18px 0 6px 0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .gauge-needle {
+            width: 8px;
+            height: 100%;
+            background: var(--text-secondary);
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            border-radius: 2px;
+            transition: left 0.1s ease-out, background-color 0.1s;
+        }
+
+        .gauge-center-mark {
+            width: 2px;
+            height: 100%;
+            background: #fff;
+            position: absolute;
+            left: 50%;
+            transform: translateX(-50%);
+            opacity: 0.4;
+        }
+
+        .freq-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .freq-item {
+            padding: 10px 14px;
+            border-radius: 6px;
+            background-color: #0b0e14;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .freq-item.active {
+            border-color: var(--accent-purple);
+            background-color: #1c1529;
+            box-shadow: 0 0 10px rgba(163, 113, 247, 0.2);
+        }
+
+        .freq-item.in-tune {
+            border-color: var(--green);
+            background-color: #0f2416;
+        }
+
+        .item-name {
+            font-weight: 600;
+            font-size: 0.95rem;
+        }
+
+        .item-hz {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            font-variant-numeric: tabular-nums;
+        }
+
+        canvas {
+            width: 100%;
+            height: 130px;
+            background-color: #080b10;
+            border-radius: 6px;
+            border: 1px solid var(--card-border);
+        }
+    </style>
+</head>
+<body>
+
+<div class="main-container">
+    <header>
+        <h1>Afinador Automático Solfeggio</h1>
+        <button id="toggleBtn">Iniciar Captura</button>
+    </header>
+
+    <div class="tuner-grid">
+        <div class="card tuner-display">
+            <div id="detectedTitle" class="detected-title">Escuchando...</div>
+            <div id="detectedSub" class="detected-sub">Esperando señal de audio</div>
+            
+            <div id="f0Value" class="value-f0">--.--</div>
+            <span style="font-size: 0.9rem; color: var(--text-secondary); margin-top: 2px;">Hz</span>
+
+            <div class="gauge-bar">
+                <div class="gauge-center-mark"></div>
+                <div id="gaugeNeedle" class="gauge-needle"></div>
+            </div>
+
+            <div id="deltaPill" class="delta-pill">0.00 Hz</div>
+        </div>
+
+        <div class="card freq-list" id="freqList"></div>
+    </div>
+
+    <div class="card">
+        <span style="font-size: 0.8rem; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 8px;">Espectro FFT</span>
+        <canvas id="spectrumCanvas"></canvas>
+    </div>
+</div>
+
+<script>
+    const SOLFEGGIO_FREQS = [
+        { title: "Raíz (UT)", hz: 396 },
+        { title: "Sacro (RE)", hz: 417 },
+        { title: "Plexo Solar (MI)", hz: 528 },
+        { title: "Corazón (FA)", hz: 639 },
+        { title: "Garganta (SOL)", hz: 741 },
+        { title: "Tercer Ojo (LA)", hz: 852 },
+        { title: "Corona (TI)", hz: 963 }
+    ];
+
+    let audioContext = null;
+    let analyser = null;
+    let mediaStream = null;
+    let isRunning = false;
+    let animationId = null;
+
+    const toggleBtn = document.getElementById("toggleBtn");
+    const detectedTitle = document.getElementById("detectedTitle");
+    const detectedSub = document.getElementById("detectedSub");
+    const f0Value = document.getElementById("f0Value");
+    const deltaPill = document.getElementById("deltaPill");
+    const gaugeNeedle = document.getElementById("gaugeNeedle");
+    const freqListContainer = document.getElementById("freqList");
+    const canvas = document.getElementById("spectrumCanvas");
+    const ctx = canvas.getContext("2d");
+
+    function renderList() {
+        freqListContainer.innerHTML = '';
+        SOLFEGGIO_FREQS.forEach(item => {
+            const div = document.createElement("div");
+            div.className = "freq-item";
+            div.id = `item-${item.hz}`;
+            div.innerHTML = `<span class="item-name">${item.title}</span><span class="item-hz">${item.hz} Hz</span>`;
+            freqListContainer.appendChild(div);
+        });
+    }
+    renderList();
+
+    function resizeCanvas() {
+        canvas.width = canvas.clientWidth * window.devicePixelRatio;
+        canvas.height = canvas.clientHeight * window.devicePixelRatio;
+    }
+    window.addEventListener("resize", resizeCanvas);
+    resizeCanvas();
+
+    function getClosestSolfeggio(frequency) {
+        let closest = SOLFEGGIO_FREQS[0];
+        let minDiff = Math.abs(frequency - closest.hz);
+
+        for (let i = 1; i < SOLFEGGIO_FREQS.length; i++) {
+            const diff = Math.abs(frequency - SOLFEGGIO_FREQS[i].hz);
+            if (diff < minDiff) {
+                minDiff = diff;
+                closest = SOLFEGGIO_FREQS[i];
+            }
+        }
+        return closest;
+    }
+
+    async function startAudio() {
+        try {
+            audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            mediaStream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: false, autoGainControl: false, noiseSuppression: false }
+            });
+
+            const source = audioContext.createMediaStreamSource(mediaStream);
+            analyser = audioContext.createAnalyser();
+            analyser.fftSize = 16384;
+            analyser.smoothingTimeConstant = 0.6;
+            source.connect(analyser);
+
+            isRunning = true;
+            toggleBtn.textContent = "Detener";
+            toggleBtn.classList.add("running");
+            draw();
+        } catch (err) {
+            console.error(err);
+            alert("No se pudo acceder al micrófono.");
+        }
+    }
+
+    function stopAudio() {
+        if (animationId) cancelAnimationFrame(animationId);
+        if (mediaStream) mediaStream.getTracks().forEach(t => t.stop());
+        if (audioContext) audioContext.close();
+
+        isRunning = false;
+        toggleBtn.textContent = "Iniciar Captura";
+        toggleBtn.classList.remove("running");
+        detectedTitle.textContent = "Inactivo";
+        detectedSub.textContent = "Presiona iniciar";
+        f0Value.textContent = "--.--";
+        deltaPill.textContent = "0.00 Hz";
+        gaugeNeedle.style.left = "50%";
+        gaugeNeedle.style.background = "var(--text-secondary)";
+        document.querySelectorAll('.freq-item').forEach(el => el.className = 'freq-item');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function draw() {
+        if (!isRunning) return;
+
+        const binCount = analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(binCount);
+        analyser.getByteFrequencyData(dataArray);
+
+        const sampleRate = audioContext.sampleRate;
+        const binResolution = sampleRate / analyser.fftSize;
+
+        // Rango de búsqueda: 300 Hz a 1100 Hz (Cubre todos los Solfeggio)
+        const minBin = Math.floor(300 / binResolution);
+        const maxBin = Math.ceil(1100 / binResolution);
+
+        let maxEnergy = -1;
+        let peakIndex = -1;
+
+        for (let i = minBin; i <= maxBin; i++) {
+            if (dataArray[i] > maxEnergy) {
+                maxEnergy = dataArray[i];
+                peakIndex = i;
+            }
+        }
+
+        let detectedFreq = -1;
+        // Umbral de amplitud mínima para filtrar ruido de fondo
+        if (peakIndex > 0 && peakIndex < binCount - 1 && maxEnergy > 25) {
+            const alpha = dataArray[peakIndex - 1];
+            const beta = dataArray[peakIndex];
+            const gamma = dataArray[peakIndex + 1];
+
+            // Interpolación cuadrática
+            const p = (alpha - gamma) / (2 * (alpha - 2 * beta + gamma));
+            detectedFreq = (peakIndex + p) * binResolution;
+        }
+
+        // Actualización de Interfaz
+        document.querySelectorAll('.freq-item').forEach(el => el.className = 'freq-item');
+
+        if (detectedFreq > 0) {
+            const closest = getClosestSolfeggio(detectedFreq);
+            const delta = detectedFreq - closest.hz;
+            const absDelta = Math.abs(delta);
+
+            f0Value.textContent = detectedFreq.toFixed(2);
+            detectedTitle.textContent = closest.title;
+            detectedSub.textContent = `Referencia Solfeggio: ${closest.hz} Hz`;
+            
+            deltaPill.textContent = `${delta >= 0 ? '+' : ''}${delta.toFixed(2)} Hz`;
+
+            // Mapeo de la aguja: rango de error visual de ±15 Hz
+            const clampedDelta = Math.max(-15, Math.min(15, delta));
+            const needlePercent = 50 + (clampedDelta / 15) * 50;
+            gaugeNeedle.style.left = `${needlePercent}%`;
+
+            const activeRow = document.getElementById(`item-${closest.hz}`);
+
+            if (absDelta <= 1.5) {
+                // Afinado con precisión
+                deltaPill.style.color = "var(--green)";
+                gaugeNeedle.style.backgroundColor = "var(--green)";
+                if (activeRow) activeRow.className = "freq-item in-tune";
+            } else if (absDelta <= 6.0) {
+                // Cerca
+                deltaPill.style.color = "var(--yellow)";
+                gaugeNeedle.style.backgroundColor = "var(--yellow)";
+                if (activeRow) activeRow.className = "freq-item active";
+            } else {
+                // Desviado
+                deltaPill.style.color = "var(--red)";
+                gaugeNeedle.style.backgroundColor = "var(--red)";
+                if (activeRow) activeRow.className = "freq-item active";
+            }
+        } else {
+            f0Value.textContent = "--.--";
+            detectedTitle.textContent = "Escuchando...";
+            detectedSub.textContent = "Esperando señal de tono clara";
+            deltaPill.textContent = "--";
+            deltaPill.style.color = "var(--text-secondary)";
+            gaugeNeedle.style.left = "50%";
+            gaugeNeedle.style.backgroundColor = "var(--text-secondary)";
+        }
+
+        // Renderizado del Espectro
+        ctx.fillStyle = "#080b10";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const displayedBins = maxBin - minBin;
+        const barWidth = canvas.width / displayedBins;
+
+        for (let i = 0; i < displayedBins; i++) {
+            const binIdx = minBin + i;
+            const barHeight = (dataArray[binIdx] / 255) * canvas.height;
+            
+            ctx.fillStyle = (binIdx === peakIndex && detectedFreq > 0) ? "#a371f7" : "#21262d";
+            ctx.fillRect(i * barWidth, canvas.height - barHeight, barWidth - 0.5, barHeight);
+        }
+
+        animationId = requestAnimationFrame(draw);
+    }
+
+    toggleBtn.addEventListener("click", () => {
+        if (!isRunning) startAudio();
+        else stopAudio();
+    });
+</script>
+</body>
+</html>
